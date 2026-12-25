@@ -4,5 +4,17 @@
   "start_url": "./",
   "display": "standalone",
   "background_color": "#02050c",
-  "theme_color": "#00f0ff"
+  "theme_color": "#00f0ff",
+  "icons": [
+    {
+      "src": "https://via.placeholder.com/192/02050c/00f0ff?text=N",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "https://via.placeholder.com/512/02050c/00f0ff?text=N",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
 }
