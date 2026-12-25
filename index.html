@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>NEXISS // AI HUD</title>
+  <style>
+    :root {
+      --neon: #00f0ff;
+      --neon-dim: rgba(0, 240, 255, 0.25);
+      --neon-glow: rgba(0, 240, 255, 0.65);
+      --accent: #0077ff;
+      --bg: #02050c;
+      --glass: rgba(5, 16, 36, 0.68);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+    body {
+      background: var(--bg); color: #e0f7ff;
+      height: 100vh; height: 100dvh;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    #hudCanvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -2; background: radial-gradient(circle at 50% 35%, #071d3a 0%, #020611 65%, #010308 100%); }
+    .scanlines { position: fixed; inset: 0; z-index: -1; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0,240,255,0.02) 0px, rgba(0,240,255,0.02) 1px, transparent 1px, transparent 3px); }
+
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 16px; background: rgba(2, 8, 22, 0.85);
+      border-bottom: 1px solid var(--neon-dim); backdrop-filter: blur(12px);
+      position: relative;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--neon); box-shadow: 0 0 10px var(--neon); animation: blink 1.4s infinite alternate; }
+    @keyframes blink { from { opacity: 0.3; } to { opacity: 1; } }
+    .brand h1 { font-size: 19px; letter-spacing: 5px; color: var(--neon); text-shadow: 0 0 14px var(--neon-glow); font-weight: 800; }
+
+    .header-right { display: flex; align-items: center; gap: 12px; }
+    .sys-info { text-align: right; font-size: 10px; letter-spacing: 1px; color: #7dd3fc; font-family: monospace; }
+    .gear-btn {
+      background: rgba(0, 240, 255, 0.12); border: 1px solid var(--neon-dim);
+      color: var(--neon); width: 34px; height: 34px; border-radius: 8px;
+      font-size: 16px; display: flex; align-items: center; justify-content: center;
+      padding: 0; box-shadow: none; cursor: pointer;
+    }
+
+    .tabs { display: flex; background: rgba(2, 8, 22, 0.75); border-bottom: 1px solid rgba(0,240,255,0.15); }
+    .tab { flex: 1; padding: 11px 6px; text-align: center; font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: #5b7a94; cursor: pointer; border-bottom: 2px solid transparent; }
+    .tab.active { color: var(--neon); border-bottom: 2px solid var(--neon); text-shadow: 0 0 10px var(--neon-glow); background: linear-gradient(180deg, transparent, rgba(0,240,255,0.08)); }
+
+    main { flex: 1; padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; }
+    .section { display: none; }
+    .section.active { display: flex; flex-direction: column; flex: 1; }
+
+    /* Arc Reactor Orb */
+    .orb-wrapper { display: flex; flex-direction: column; align-items: center; margin: 6px 0 14px; }
+    .orb-container { width: 120px; height: 120px; position: relative; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+    .ring { position: absolute; border-radius: 50%; pointer-events: none; }
+    .ring-1 { width: 118px; height: 118px; border: 1.5px dashed rgba(0,240,255,0.45); animation: spinCW 18s linear infinite; }
+    .ring-2 { width: 100px; height: 100px; border: 2px solid transparent; border-top-color: var(--neon); border-bottom-color: var(--neon); animation: spinCCW 6s linear infinite; }
+    .ring-radar { width: 112px; height: 112px; border-radius: 50%; background: conic-gradient(from 0deg, rgba(0,240,255,0.22) 0deg, transparent 55deg, transparent 360deg); animation: spinCW 4s linear infinite; }
+    .core { width: 46px; height: 46px; border-radius: 50%; background: radial-gradient(circle, #fff 0%, #00f0ff 45%, #0055aa 100%); box-shadow: 0 0 22px var(--neon); animation: corePulse 2s ease-in-out infinite alternate; display: flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 800; color: #020816; }
+    .orb-status { margin-top: 8px; font-size: 10px; letter-spacing: 2.5px; color: var(--neon); font-family: monospace; }
+    @keyframes spinCW { to { transform: rotate(360deg); } }
+    @keyframes spinCCW { to { transform: rotate(-360deg); } }
+    @keyframes corePulse { from { transform: scale(0.92); } to { transform: scale(1.06); } }
+
+    .card { background: var(--glass); border: 1px solid var(--neon-dim); border-left: 3px solid var(--neon); border-radius: 10px; padding: 14px; margin-bottom: 12px; backdrop-filter: blur(10px); }
+    .card h3 { color: var(--neon); font-size: 12px; letter-spacing: 2px; margin-bottom: 6px; text-transform: uppercase; }
+    .card p, .card pre { font-size: 13px; color: #cbd5e1; line-height: 1.5; white-space: pre-wrap; font-family: inherit; }
+
+    .chat-box { display: flex; flex-direction: column; gap: 10px; padding-bottom: 10px; }
+    .msg { padding: 10px 14px; border-radius: 12px; font-size: 13.5px; max-width: 88%; line-height: 1.5; white-space: pre-wrap; word-wrap: break-word; }
+    .msg.ai { background: rgba(5, 22, 48, 0.85); border: 1px solid rgba(0,240,255,0.45); border-left: 3px solid var(--neon); align-self: flex-start; }
+    .msg.user { background: rgba(0, 119, 255, 0.25); border: 1px solid rgba(56,189,248,0.45); align-self: flex-end; }
+
+    .bar-bg { width: 100%; height: 10px; background: rgba(0,240,255,0.12); border-radius: 6px; overflow: hidden; margin: 10px 0; border: 1px solid var(--neon-dim); }
+    .bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #0077ff, #00f0ff); box-shadow: 0 0 12px var(--neon); transition: width 0.35s ease; }
+
+    .input-bar { display: flex; padding: 10px 12px; gap: 8px; background: rgba(2, 8, 22, 0.92); border-top: 1px solid var(--neon-dim); }
+    input, textarea { flex: 1; background: rgba(5, 18, 38, 0.88); border: 1px solid rgba(0,240,255,0.35); color: #e0f7ff; padding: 11px 13px; border-radius: 10px; font-size: 13.5px; outline: none; }
+    input:focus, textarea:focus { border-color: var(--neon); box-shadow: 0 0 10px rgba(0,240,255,0.35); }
+    button { background: linear-gradient(135deg, #0066ff, #00e5ff); color: #020816; border: none; padding: 11px 16px; border-radius: 10px; font-weight: 800; font-size: 12px; letter-spacing: 1px; cursor: pointer; }
+
+    /* Settings Modal */
+    .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.82); display: none; align-items: center; justify-content: center; padding: 20px; z-index: 99; backdrop-filter: blur(6px); }
+    .modal-bg.open { display: flex; }
+    .modal { width: 100%; max-width: 390px; background: #071326; border: 1px solid var(--neon); border-radius: 14px; padding: 18px; box-shadow: 0 0 30px rgba(0,240,255,0.25); max-height: 90vh; overflow-y: auto; }
+    .modal h3 { color: var(--neon); font-size: 14px; letter-spacing: 2px; margin-bottom: 10px; }
+    .modal label { display: block; font-size: 11px; color: #7dd3fc; margin: 10px 0 4px; letter-spacing: 1px; font-family: monospace; }
+    .modal p { font-size: 12px; color: #94a3b8; margin-bottom: 6px; line-height: 1.4; }
+    .modal-actions { display: flex; gap: 8px; margin-top: 14px; }
+    .btn-ghost { background: transparent; color: #94a3b8; border: 1px solid #334155; }
+  </style>
+</head>
+<body>
+
+  <canvas id="hudCanvas"></canvas>
+  <div class="scanlines"></div>
+
+  <header>
+    <div class="brand"><div class="dot"></div><h1>NEXISS</h1></div>
+    <div class="header-right">
+      <div class="sys-info"><div id="liveClock">00:00:00</div><div id="keyState">KEY: OFF</div></div>
+      <button class="gear-btn" onclick="openSettings()">⚙️</button>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('chat', this)">Core</div>
+    <div class="tab" onclick="switchTab('research', this)">Thesis</div>
+    <div class="tab" onclick="switchTab('health', this)">Health</div>
+  </div>
+
+  <main id="mainScroll">
+    <div id="chat" class="section active">
+      <div class="orb-wrapper">
+        <div class="orb-container" onclick="speakGreeting()">
+          <div class="ring ring-radar"></div>
+          <div class="ring ring-1"></div>
+          <div class="ring ring-2"></div>
+          <div class="core">AI</div>
+        </div>
+        <div class="orb-status" id="orbStatus">● STANDBY</div>
+      </div>
+      <div class="chat-box" id="chatBox"></div>
+    </div>
+
+    <div id="research" class="section">
+      <div class="card">
+        <h3>CHEMISTRY THESIS ENGINE</h3>
+        <p>Google Scholar paper ka abstract ya text paste karein. Nexiss iska Objective, Methodology, Key Results aur Gaps nikal kar dega.</p>
+      </div>
+      <textarea id="paperInput" rows="7" placeholder="Research paper text yahan paste karein..." style="width:100%; margin-bottom:10px;"></textarea>
+      <button style="width:100%;" onclick="analyzePaper()">RUN ANALYSIS</button>
+      <div class="card" id="analysisOut" style="display:none; margin-top:12px;">
+        <h3>ANALYSIS OUTPUT</h3>
+        <pre id="analysisText"></pre>
+      </div>
+    </div>
+
+    <div id="health" class="section">
+      <div class="card">
+        <h3>HYDRATION PROTOCOL</h3>
+        <p>Daily Target: <b id="waterCount">0</b> / 8 Glasses</p>
+        <div class="bar-bg"><div class="bar-fill" id="waterBar"></div></div>
+        <button onclick="addWater()" style="width:100%;">+1 GLASS PAANI</button>
+      </div>
+      <div class="card">
+        <h3>FOCUS & BREAKS</h3>
+        <p>Har 45 minute research ke baad 5 minute aankhon aur paani ke liye break zaroor lein.</p>
+      </div>
+    </div>
+  </main>
+
+  <div class="input-bar">
+    <input type="text" id="userInput" placeholder="Command Nexiss..." onkeydown="if(event.key==='Enter') sendMsg()" />
+    <button onclick="sendMsg()">SEND</button>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-bg" id="settingsModal">
+    <div class="modal">
+      <h3>NEXISS SETTINGS</h3>
+
+      <label>GEMINI API KEY</label>
+      <input type="password" id="apiKeyInput" placeholder="Paste Gemini API key here..." style="width:100%;" />
+
+      <label>AI PERSONALITY / MOOD</label>
+      <p>Example: "Funny dost bano" ya "Strict Chemistry teacher bano"</p>
+      <textarea id="moodInput" rows="2" placeholder="Smart Jarvis-like assistant aur friendly tone." style="width:100%;"></textarea>
+
+      <label>PENDING KAAM (VOICE REMINDER)</label>
+      <p>App khulte hi Nexiss yeh kaam voice mein yaad dilayega:</p>
+      <textarea id="taskInput" rows="2" placeholder="Example: Thesis ke 2 papers summarize karne hain" style="width:100%;"></textarea>
+
+      <div class="modal-actions">
+        <button style="flex:1;" onclick="saveSettings()">SAVE</button>
+        <button class="btn-ghost" onclick="closeSettings()">CLOSE</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const MODEL = 'gemini-3.5-flash-lite';
+    let greetedOnce = false;
+
+    function updateClock() {
+      document.getElementById('liveClock').textContent = new Date().toLocaleTimeString('en-GB', { hour12: false });
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    function getMood() {
+      return localStorage.getItem('nexiss_mood') || 'Smart Jarvis-like personal AI and Chemistry thesis assistant. Reply concisely and clearly in Roman Urdu or English matching the user.';
+    }
+
+    function getTask() {
+      return localStorage.getItem('nexiss_task') || '';
+    }
+
+    function refreshKeyState() {
+      const hasKey = !!localStorage.getItem('nexiss_api_key');
+      document.getElementById('keyState').textContent = hasKey ? 'KEY: ON' : 'KEY: OFF';
+      document.getElementById('orbStatus').textContent = hasKey ? '● ONLINE • READY' : '● ADD API KEY (⚙️)';
+    }
+    refreshKeyState();
+
+    // Voice Speak Function
+    function speakText(text) {
+      try {
+        if (!('speechSynthesis' in window)) return;
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'en-US';
+        u.rate = 0.98;
+        window.speechSynthesis.speak(u);
+      } catch (e) {}
+    }
+
+    function getGreetingText() {
+      const task = getTask().trim();
+      const water = Number(localStorage.getItem('nexiss_water') || 0);
+      if (task) {
+        return `Assalam-o-Alaikum Saim Sir! Aapka pending kaam hai: ${task}. Aur aaj ${water} glass paani piya hai.`;
+      }
+      return `Assalam-o-Alaikum Saim Sir! Nexiss online hai. Aaj ${water} glass paani piya hai. Hukm karein!`;
+    }
+
+    function speakGreeting() {
+      const msg = getGreetingText();
+      document.getElementById('orbStatus').textContent = '● SPEAKING...';
+      speakText(msg);
+      setTimeout(() => refreshKeyState(), 2500);
+    }
+
+    // Welcome Message (Smart)
+    function initWelcome() {
+      const hasKey = !!localStorage.getItem('nexiss_api_key');
+      if (!hasKey) {
+        addMsg('Assalam-o-Alaikum Saim! Top-right ⚙️ icon daba kar apni Gemini API key save karein — phir main live reply doonga.', 'ai');
+        return;
+      }
+      const g = getGreetingText();
+      addMsg(g, 'ai');
+      speakText(g);
+    }
+    initWelcome();
+
+    // Agar mobile browser pehli baar autoplay voice block kare to pehle tap par bol dega
+    document.body.addEventListener('click', function firstTap() {
+      if (!greetedOnce && localStorage.getItem('nexiss_api_key')) {
+        greetedOnce = true;
+        speakText(getGreetingText());
+      }
+    }, { once: true });
+
+    function openSettings() {
+      document.getElementById('apiKeyInput').value = localStorage.getItem('nexiss_api_key') || '';
+      document.getElementById('moodInput').value = localStorage.getItem('nexiss_mood') || '';
+      document.getElementById('taskInput').value = localStorage.getItem('nexiss_task') || '';
+      document.getElementById('settingsModal').classList.add('open');
+    }
+    function closeSettings() { document.getElementById('settingsModal').classList.remove('open'); }
+    function saveSettings() {
+      const key = document.getElementById('apiKeyInput').value.trim();
+      if (key) localStorage.setItem('nexiss_api_key', key);
+      localStorage.setItem('nexiss_mood', document.getElementById('moodInput').value.trim());
+      localStorage.setItem('nexiss_task', document.getElementById('taskInput').value.trim());
+      refreshKeyState();
+      closeSettings();
+      addMsg('Settings save ho gayi hain, Saim Sir! Ab main aapke naye mood aur pending tasks ke hisab se kaam karoonga.', 'ai');
+    }
+
+    function switchTab(id, el) {
+      document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+      el.classList.add('active');
+    }
+
+    function addMsg(text, who) {
+      const box = document.getElementById('chatBox');
+      const div = document.createElement('div');
+      div.className = 'msg ' + who;
+      div.textContent = text;
+      box.appendChild(div);
+      const scroller = document.getElementById('mainScroll');
+      scroller.scrollTop = scroller.scrollHeight;
+      return div;
+    }
+
+    async function askGemini(prompt) {
+      const key = localStorage.getItem('nexiss_api_key');
+      if (!key) {
+        openSettings();
+        throw new Error('Pehle ⚙️ button se apni Gemini API key save karein.');
+      }
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(key)}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }]
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error?.message || 'API error');
+      return data.candidates?.[0]?.content?.parts?.[0]?.text || 'No response.';
+    }
+
+    async function sendMsg() {
+      const input = document.getElementById('userInput');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      addMsg(text, 'user');
+      const thinking = addMsg('Thinking...', 'ai');
+      document.getElementById('orbStatus').textContent = '● PROCESSING...';
+      try {
+        const reply = await askGemini(`You are Nexiss, Saim's personal AI. Follow this personality/style strictly: ${getMood()}\n\nUser: ${text}`);
+        thinking.textContent = reply;
+        document.getElementById('orbStatus').textContent = '● ONLINE • READY';
+      } catch (err) {
+        thinking.textContent = 'Error: ' + err.message;
+        document.getElementById('orbStatus').textContent = '● ERROR';
+      }
+    }
+
+    async function analyzePaper() {
+      const text = document.getElementById('paperInput').value.trim();
+      if (!text) return alert('Pehle research paper text paste karein.');
+      const outBox = document.getElementById('analysisOut');
+      const outText = document.getElementById('analysisText');
+      outBox.style.display = 'block';
+      outText.textContent = 'Analyzing paper with Gemini AI...';
+      try {
+        const reply = await askGemini(`You are a Chemistry thesis research assistant. Summarize this paper clearly under 4 short headings:\n1. Objective\n2. Methodology\n3. Key Results\n4. Research Gaps\n\nPaper text:\n${text}`);
+        outText.textContent = reply;
+      } catch (err) {
+        outText.textContent = 'Error: ' + err.message;
+      }
+    }
+
+    let water = Number(localStorage.getItem('nexiss_water') || 0);
+    function renderWater() {
+      document.getElementById('waterCount').textContent = water;
+      document.getElementById('waterBar').style.width = (water / 8 * 100) + '%';
+    }
+    function addWater() {
+      if (water < 8) water++;
+      localStorage.setItem('nexiss_water', water);
+      renderWater();
+    }
+    renderWater();
+
+    // Animated HUD Background
+    const canvas = document.getElementById('hudCanvas');
+    const ctx = canvas.getContext('2d');
+    let w, h, particles = [];
+    function resize() { w = canvas.width = window.innerWidth; h = canvas.height = window.innerHeight; }
+    window.addEventListener('resize', resize); resize();
+    for (let i = 0; i < 32; i++) particles.push({ x: Math.random()*w, y: Math.random()*h, vx: (Math.random()-0.5)*0.4, vy: (Math.random()-0.5)*0.4, r: Math.random()*1.6+0.8 });
+    let gridOffset = 0;
+    function drawHUD() {
+      ctx.clearRect(0,0,w,h);
+      ctx.strokeStyle = 'rgba(0,240,255,0.04)'; ctx.lineWidth = 1;
+      const step = 44; gridOffset = (gridOffset + 0.2) % step;
+      for (let x=0; x<w; x+=step) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke(); }
+      for (let y=gridOffset; y<h; y+=step) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke(); }
+      particles.forEach((p,i) => {
+        p.x+=p.vx; p.y+=p.vy;
+        if (p.x<0||p.x>w) p.vx*=-1; if (p.y<0||p.y>h) p.vy*=-1;
+        ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fillStyle='rgba(0,240,255,0.7)'; ctx.fill();
+        for (let j=i+1; j<particles.length; j++) {
+          const p2=particles[j], d=Math.hypot(p.x-p2.x,p.y-p2.y);
+          if (d<100) { ctx.beginPath(); ctx.moveTo(p.x,p.y); ctx.lineTo(p2.x,p2.y); ctx.strokeStyle=`rgba(0,240,255,${0.2*(1-d/100)})`; ctx.stroke(); }
+        }
+      });
+      requestAnimationFrame(drawHUD);
+    }
+    drawHUD();
+  </script>
+</body>
+</html>
